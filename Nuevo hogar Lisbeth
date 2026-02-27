@@ -1,0 +1,243 @@
+/nuevo-hogar-lisbeth
+├── index.html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nuevo Hogar Lisbeth</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<script src="firebaseConfig.js"></script>
+<script defer src="script.js"></script>
+</head>
+<body>
+<div class="container">
+  <h1>Nuevo Hogar Lisbeth 🤍</h1>
+  <p>Gracias por tu interés en formar parte de mi nuevo hogar. ¡Elige lo que quieras regalar!</p>
+
+  <div id="contador"></div>
+  <div id="productos" class="grid"></div>
+
+  <h2>Regalo fuera de la lista</h2>
+  <div id="regalo-externo">
+    <input type="text" id="nombre-externo" placeholder="Nombre del regalo">
+    <input type="number" id="precio-externo" placeholder="Precio RD$">
+    <input type="text" id="descripcion-externo" placeholder="Descripción">
+    <select id="modalidad-externo">
+      <option value="Transferencia">Transferencia</option>
+      <option value="Entrega personal">Entrega personal</option>
+    </select>
+    <button id="agregar-externo">Agregar regalo</button>
+  </div>
+
+  <h2>Carrito</h2>
+  <div id="carrito"></div>
+  <p id="total">Total: RD$0</p>
+  <button id="confirmar" disabled>Confirmar reserva</button>
+</div>
+</body>
+</html>
+├── admin.html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin - Nuevo Hogar Lisbeth</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<script src="firebaseConfig.js"></script>
+</head>
+<body>
+<div class="container">
+  <h1>Panel Administrativo - Nuevo Hogar Lisbeth</h1>
+
+  <!-- LOGIN -->
+  <div id="login">
+    <h2>Iniciar sesión</h2>
+    <input type="email" id="email" placeholder="Correo">
+    <input type="password" id="password" placeholder="Contraseña">
+    <button id="loginBtn">Entrar</button>
+  </div>
+
+  <!-- PANEL PRIVADO -->
+  <div id="panel" style="display:none;">
+    <h2>Agregar Producto</h2>
+    <input id="nombre" placeholder="Nombre del producto">
+    <input id="precio" type="number" placeholder="Precio RD$">
+    <input id="imagen" placeholder="URL de la imagen">
+    <input id="descripcion" placeholder="Descripción">
+    <input id="categoria" placeholder="Categoría">
+    <button id="agregar">Agregar producto</button>
+
+    <h2>Reservas</h2>
+    <div id="reservas"></div>
+  </div>
+</div>
+
+<script>
+// LOGIN
+const loginDiv = document.getElementById('login');
+const panelDiv = document.getElementById('panel');
+
+document.getElementById('loginBtn').onclick = () => {
+  const email = document.getElementById('email').value;
+  const pass = document.getElementById('password').value;
+
+  auth.signInWithEmailAndPassword(email, pass)
+    .then(()=> {
+      loginDiv.style.display='none';
+      panelDiv.style.display='block';
+      cargarReservas();
+    })
+    .catch(e => alert(e.message));
+};
+
+// AGREGAR PRODUCTO
+document.getElementById('agregar').onclick = async () => {
+  const nombre = document.getElementById('nombre').value;
+  const precio = parseInt(document.getElementById('precio').value);
+  const imagen = document.getElementById('imagen').value;
+  const descripcion = document.getElementById('descripcion').value;
+  const categoria = document.getElementById('categoria').value;
+
+  if(!nombre || !precio) return alert("Nombre y precio son obligatorios");
+
+  await db.collection('productos').add({
+    nombre,
+    precio,
+    imagenURL: imagen,
+    descripcion,
+    categoria,
+    reservado: false
+  });
+
+  alert("Producto agregado correctamente");
+};
+
+// CARGAR RESERVAS
+function cargarReservas() {
+  db.collection('reservas').onSnapshot(snap => {
+    const div = document.getElementById('reservas');
+    div.innerHTML = '';
+    snap.forEach(doc => {
+      const d = doc.data();
+      div.innerHTML += `<p>${d.articulos.join(', ')} - RD$${d.total}</p>`;
+    });
+  });
+}
+</script>
+</body>
+</html>
+├── style.css
+body { font-family: Arial, sans-serif; background: #fdf6e3; color: #333; margin:0; padding:0; }
+.container { max-width: 1000px; margin: auto; padding: 20px; }
+h1 { color: #8b5e3c; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(200px,1fr)); gap: 20px; }
+.card { background: #fff; padding: 15px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+.card img { width: 100%; border-radius: 10px; }
+button { background: #556b2f; color: #fff; border:none; padding:10px 15px; border-radius:5px; cursor:pointer; }
+button:disabled { background: #ccc; cursor:not-allowed; }
+input, select { padding: 5px; margin: 5px 0; width: 100%; border-radius:5px; border:1px solid #ccc; }
+├── script.js
+let carrito = [];
+let total = 0;
+const MINIMO = 950; // Monto mínimo editable
+
+const productosDiv = document.getElementById('productos');
+const carritoDiv = document.getElementById('carrito');
+const totalP = document.getElementById('total');
+const confirmarBtn = document.getElementById('confirmar');
+
+// Cargar productos
+db.collection('productos').onSnapshot(snapshot => {
+  productosDiv.innerHTML = '';
+  snapshot.forEach(doc => {
+    const data = doc.data();
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <img src="${data.imagenURL}" alt="${data.nombre}">
+      <h3>${data.nombre}</h3>
+      <p>${data.descripcion}</p>
+      <p>RD$${data.precio}</p>
+      <button ${data.reservado ? 'disabled' : ''} onclick="agregarCarrito('${doc.id}', ${data.precio}, '${data.nombre}')">
+        ${data.reservado ? 'Reservado' : 'Agregar'}
+      </button>
+    `;
+    productosDiv.appendChild(card);
+  });
+});
+
+function agregarCarrito(id, precio, nombre) {
+  carrito.push({id,nombre,precio});
+  total += precio;
+  actualizarCarrito();
+}
+
+function actualizarCarrito() {
+  carritoDiv.innerHTML = '';
+  carrito.forEach(item => {
+    carritoDiv.innerHTML += `<p>${item.nombre} - RD$${item.precio}</p>`;
+  });
+  totalP.textContent = `Total: RD$${total}`;
+  confirmarBtn.disabled = total < MINIMO;
+}
+
+// Confirmar reserva
+confirmarBtn.onclick = async () => {
+  await db.collection('reservas').add({
+    articulos: carrito.map(i => i.nombre),
+    total,
+    modalidad: "Transferencia",
+    externo: false,
+    fecha: firebase.firestore.FieldValue.serverTimestamp()
+  });
+  carrito.forEach(async item => {
+    await db.collection('productos').doc(item.id).update({reservado:true});
+  });
+  alert("Reserva confirmada. ¡Toma captura del ticket!");
+  carrito = [];
+  total = 0;
+  actualizarCarrito();
+};
+
+// Agregar regalo externo
+document.getElementById('agregar-externo').onclick = async () => {
+  const nombre = document.getElementById('nombre-externo').value;
+  const precio = parseInt(document.getElementById('precio-externo').value);
+  const descripcion = document.getElementById('descripcion-externo').value;
+  const modalidad = document.getElementById('modalidad-externo').value;
+
+  if(!nombre || !precio) return alert("Nombre y precio son obligatorios");
+
+  await db.collection('regalos_externos').add({
+    nombre, precio, descripcion, modalidad, reservado:true,
+    fecha: firebase.firestore.FieldValue.serverTimestamp()
+  });
+
+  alert("Regalo externo registrado. ¡Toma captura del ticket!");
+};
+└── firebaseConfig.js
+// firebaseConfig.js
+// Configuración de Firebase para HTML puro
+
+var firebaseConfig = {
+  apiKey: "AIzaSyDnW2qwN6Fm_pGI5HnYCaxdIYayBamd8Do",
+  authDomain: "nuevo-hogar-lisbeth.firebaseapp.com",
+  projectId: "nuevo-hogar-lisbeth",
+  storageBucket: "nuevo-hogar-lisbeth.firebasestorage.app",
+  messagingSenderId: "242190265697",
+  appId: "1:242190265697:web:1c8ce561ce0f9b678c6920",
+  measurementId: "G-9DGGJYSW7J"
+};
+
+// Inicializar Firebase
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+const auth = firebase.auth();
